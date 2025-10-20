@@ -1,6 +1,8 @@
 import Together from "together-ai";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import { calculateCreditCost } from "@/lib/credits";
+import { getUserByEmail, deductCredits } from "@/lib/db";
 
 const together = new Together();
 
@@ -12,6 +14,7 @@ export async function POST(req: Request) {
       languages: z.array(z.string()),
       model: z.string(),
       length: z.string(),
+      email: z.string().email().optional(),
     })
     .safeParse(json);
 
@@ -19,7 +22,41 @@ export async function POST(req: Request) {
     return new Response(result.error.message, { status: 422 });
   }
 
-  const { languages, imageUrl, model, length } = result.data;
+  const { languages, imageUrl, model, length, email } = result.data;
+
+  // Check credits if email is provided
+  if (email) {
+    const user = await getUserByEmail(email);
+    if (!user) {
+      return new Response(
+        JSON.stringify({ error: "User not found. Please purchase credits first." }),
+        { status: 403 }
+      );
+    }
+
+    // Extract model version (11b or 90b) from model string
+    const modelVersion = model.includes("90B") ? "90b" : "11b";
+    const creditCost = calculateCreditCost(modelVersion, length);
+
+    if (user.credits < creditCost) {
+      return new Response(
+        JSON.stringify({
+          error: "Insufficient credits",
+          required: creditCost,
+          available: user.credits,
+        }),
+        { status: 402 }
+      );
+    }
+
+    // Deduct credits before making API call
+    await deductCredits(
+      user.id,
+      creditCost,
+      `Generated ${length} description using ${modelVersion} model`,
+      { model, length, languages: languages.length }
+    );
+  }
 
   let descriptions;
   let rawResponse;
@@ -100,7 +137,14 @@ export async function POST(req: Request) {
     console.log(error);
   }
 
-  return Response.json(descriptions);
+  // Get updated user credits if email provided
+  let remainingCredits;
+  if (email) {
+    const user = await getUserByEmail(email);
+    remainingCredits = user?.credits;
+  }
+
+  return Response.json({ descriptions, remainingCredits });
 }
 
 export const runtime = "edge";
