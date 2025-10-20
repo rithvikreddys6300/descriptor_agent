@@ -7,9 +7,11 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Upload, X } from "lucide-react";
+import CreditsDisplay from "@/components/credits-display";
+import { Upload, X, CreditCard } from "lucide-react";
 import { useS3Upload } from "next-s3-upload";
 import { useState } from "react";
+import Link from "next/link";
 
 const languages = [
   { code: "en", name: "English" },
@@ -40,6 +42,9 @@ const lengths = [
   { value: "long", label: "Long" },
 ];
 
+// Demo user ID - in a real app, this would come from authentication
+const DEMO_USER_ID = "demo-user-123";
+
 export default function Page() {
   const [image, setImage] = useState<string | null>(null);
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
@@ -60,6 +65,7 @@ export default function Page() {
     const { url } = await uploadToS3(file);
     setImage(url);
   };
+
   const handleSubmit = async () => {
     if (!image || selectedLanguages.length === 0) return;
 
@@ -72,8 +78,16 @@ export default function Page() {
         imageUrl: image,
         model,
         length,
+        userId: DEMO_USER_ID,
       }),
     });
+
+    if (response.status === 402) {
+      const { error } = await response.json();
+      alert(`${error}. Please purchase more credits.`);
+      setStatus("idle");
+      return;
+    }
 
     const descriptions = await response.json();
     console.log(descriptions);
@@ -85,13 +99,27 @@ export default function Page() {
   return (
     <div className="mx-auto my-12 grid max-w-7xl grid-cols-1 gap-8 px-4 lg:grid-cols-2">
       <Card className="mx-auto w-full max-w-xl p-6">
-        <h2 className="mb-1 text-center text-2xl font-bold">
-          Product Description Generator
-        </h2>
-        <p className="mb-6 text-balance text-center text-sm text-gray-500">
-          Upload an image of your product to generate descriptions in multiple
-          languages.
-        </p>
+        <div className="flex justify-between items-start mb-4">
+          <div>
+            <h2 className="mb-1 text-2xl font-bold">
+              Product Description Generator
+            </h2>
+            <p className="text-balance text-sm text-gray-500">
+              Upload an image of your product to generate descriptions in multiple
+              languages.
+            </p>
+          </div>
+          <div className="flex flex-col items-end space-y-2">
+            <CreditsDisplay userId={DEMO_USER_ID} />
+            <Link href="/credits">
+              <Button variant="outline" size="sm" className="flex items-center space-x-1">
+                <CreditCard className="h-3 w-3" />
+                <span className="text-xs">Buy Credits</span>
+              </Button>
+            </Link>
+          </div>
+        </div>
+        
         <div>
           <div
             className={`${image ? "border-transparent" : "transition-colors hover:border-primary"} my-4 flex aspect-[3] flex-col items-center justify-center rounded-lg border-2 border-dashed`}
@@ -174,7 +202,7 @@ export default function Page() {
               <div>
                 <p className="text-sm font-bold text-gray-900">Languages</p>
                 <p className="mt-2 text-sm text-gray-500">
-                  Choose up to 3 languages for the product descriptions.
+                  Choose up to 3 languages for the product descriptions. ({selectedLanguages.length * 1} credits)
                 </p>
               </div>
               <ToggleGroup

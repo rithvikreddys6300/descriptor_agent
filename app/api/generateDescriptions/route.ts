@@ -1,6 +1,8 @@
 import Together from "together-ai";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import CreditsService from "@/lib/credits";
+import { COST_PER_DESCRIPTION } from "@/types/credits";
 
 const together = new Together();
 
@@ -12,6 +14,7 @@ export async function POST(req: Request) {
       languages: z.array(z.string()),
       model: z.string(),
       length: z.string(),
+      userId: z.string().optional(),
     })
     .safeParse(json);
 
@@ -19,7 +22,24 @@ export async function POST(req: Request) {
     return new Response(result.error.message, { status: 422 });
   }
 
-  const { languages, imageUrl, model, length } = result.data;
+  const { languages, imageUrl, model, length, userId } = result.data;
+
+  // Check and deduct credits if userId is provided
+  if (userId) {
+    const creditsNeeded = languages.length * COST_PER_DESCRIPTION;
+    const creditResult = await CreditsService.deductCredits(
+      userId,
+      creditsNeeded,
+      `Generated ${languages.length} product descriptions`
+    );
+
+    if (!creditResult.success) {
+      return new Response(
+        JSON.stringify({ error: creditResult.error }),
+        { status: 402 } // Payment required
+      );
+    }
+  }
 
   let descriptions;
   let rawResponse;
