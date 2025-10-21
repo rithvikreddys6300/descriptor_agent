@@ -2,7 +2,9 @@ import Together from "together-ai";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
-const together = new Together();
+const together = new Together({
+  apiKey: process.env.TOGETHER_API_KEY || "demo-key"
+});
 
 export async function POST(req: Request) {
   const json = await req.json();
